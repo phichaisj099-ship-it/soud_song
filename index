@@ -1,0 +1,177 @@
+นี่คือโค้ด `index.html` ทั้งไฟล์ครับ คัดลอกไปวางแทนของเดิมได้เลย
+
+```html
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SongQ ขอเพลง</title><link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#17132b;--card:#231d40;--line:#3b3263;--ink:#f7f4ff;--mute:#b3aad3;--hi:#ffc247}
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0 auto;max-width:600px;padding:16px 16px 48px;background:var(--bg);color:var(--ink);font:16px/1.6 Anuphan,sans-serif}
+nav{display:flex;gap:4px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+nav a{flex:1;text-align:center;padding:10px;border-radius:10px;color:var(--mute);text-decoration:none;font-weight:700}
+nav a[aria-current]{background:var(--hi);color:#17132b}
+h1{font-size:1.7rem;margin:24px 0 12px} h2{font-size:1.15rem;margin:28px 0 10px}
+form,#sheetBox,details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+button{font:inherit;min-height:44px;padding:8px 14px;margin:4px 6px 0 0;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--hi)} :focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+.main{width:100%;margin:4px 0 0;background:var(--hi);border-color:var(--hi);color:#17132b;font-weight:700}
+ul{padding:0;margin:0} li{list-style:none;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;font-size:1.1rem;font-weight:700;overflow-wrap:anywhere}
+li small{display:block;font-size:.9rem;font-weight:400;color:var(--mute);margin-bottom:6px}
+#sheetBox{margin:20px 0} #now{margin-top:0}
+pre{font:15px/1.8 monospace;white-space:pre-wrap;max-height:55vh;overflow:auto;background:var(--bg);border-radius:10px;padding:14px}
+a{color:var(--hi)} summary{cursor:pointer;font-weight:700} details{margin-top:24px}
+#qr img,#qr canvas{background:#fff;padding:10px;border-radius:10px;margin-top:10px;max-width:100%}
+#msg{color:var(--hi);min-height:1.6em}
+</style></head><body>
+<nav><a id="navC" href="#">ลูกค้า</a><a id="navS" href="#staff">นักดนตรี</a></nav>
+<div id="customer">
+<h1>SongQ ขอเพลง</h1>
+<form id="f">
+<input id="title" placeholder="ชื่อเพลง" required maxlength="100">
+<input id="artist" placeholder="ศิลปิน" maxlength="80">
+<input id="name" placeholder="ชื่อเล่น" maxlength="40">
+<input id="note" placeholder="ข้อความถึงนักดนตรี (คนอื่นเห็นได้)" maxlength="200">
+<button class="main">ส่งคำขอเพลง</button>
+</form>
+<p id="msg" role="status"></p>
+<h2>คิวเพลงคืนนี้</h2><ul id="list"></ul>
+</div>
+<div id="staff" hidden>
+<h1>SongQ นักดนตรี</h1>
+<form id="login" hidden><input id="email" type="email" placeholder="อีเมล" required><input id="pass" type="password" placeholder="รหัสผ่าน" required><button class="main">เข้าสู่ระบบ</button><p id="err"></p></form>
+<main id="app" hidden>
+<section id="sheetBox" hidden>
+<h2 id="now"></h2>
+<button id="down">คีย์ -</button><button id="up">คีย์ +</button><button id="scroll">เลื่อนอัตโนมัติ</button><button id="edit">แก้ไข</button>
+<pre id="sheet"></pre>
+<div id="editor" hidden><textarea id="text" rows="12" placeholder="พิมพ์คอร์ดและเนื้อเพลง (บรรทัดคอร์ดแยกจากบรรทัดเนื้อ)"></textarea><button id="save" class="main">บันทึกลงคลังเพลง</button></div>
+<p><a id="find" target="_blank" rel="noopener">ค้นคอร์ดและเนื้อเพลงบนเว็บ</a></p>
+</section>
+<ul id="qlist"></ul>
+<details><summary>สร้าง QR ประจำโต๊ะ</summary><input id="tno" value="1" placeholder="เลขโต๊ะ"><button id="mk">สร้าง QR</button><div id="qr"></div><small id="link"></small></details>
+</main>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ใส่ค่าจาก Supabase (Project Settings > API) ถ้าเว้นว่างจะเป็นโหมดเดโม
+// ใช้เฉพาะ anon / publishable key ห้ามใส่ service_role key
+window.SONGQ = { url: "", key: "" };
+</script>
+<script>
+const C = window.SONGQ, demo = !C.url;
+const db = demo ? null : supabase.createClient(C.url, C.key);
+const $ = id => document.getElementById(id);
+const read = k => { try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } };
+const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const check = r => { if (r.error) throw r.error; return r.data; };
+const STATUS = { waiting: "รอคิว", playing: "กำลังเล่น", done: "เล่นแล้ว", skipped: "ขอข้าม" };
+const store = {
+  async list() {
+    if (demo) return read("sq_req");
+    const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+    return check(await db.from("requests").select("*").gte("created_at", since).order("created_at"));
+  },
+  async add(r) {
+    if (!demo) return check(await db.from("requests").insert(r));
+    const all = read("sq_req");
+    if (all.filter(x => x.table_no === r.table_no && x.status === "waiting").length >= 3)
+      throw new Error("โต๊ะนี้มีเพลงรอคิวครบ 3 เพลงแล้ว");
+    write("sq_req", [...all, { ...r, id: Date.now(), status: "waiting" }]);
+  },
+  async setStatus(id, status) {
+    if (!demo) return check(await db.from("requests").update({ status }).eq("id", id));
+    write("sq_req", read("sq_req").map(x => x.id === id ? { ...x, status } : x));
+  },
+  async songs() { return demo ? read("sq_songs") : check(await db.from("songs").select("*")); },
+  async saveSong(title, sheet) {
+    if (!demo) return check(await db.from("songs").upsert({ title, sheet }));
+    write("sq_songs", [...read("sq_songs").filter(s => s.title !== title), { title, sheet }]);
+  }
+};
+function el(tag, text, props = {}) {
+  return Object.assign(document.createElement(tag), { textContent: text, ...props });
+}
+function watch(fn) {
+  const run = () => fn().catch(e => console.error(e));
+  run(); setInterval(run, 4000); addEventListener("storage", run);
+}
+</script>
+<script>
+(() => {
+const table = (new URLSearchParams(location.search).get("t") || "1").slice(0, 10);
+async function show() {
+  const rows = await store.list();
+  $("list").replaceChildren(...rows.map(r => {
+    const li = el("li", r.title + (r.artist ? " / " + r.artist : ""));
+    li.append(el("small", STATUS[r.status])); return li;
+  }));
+}
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    await store.add({ table_no: table, title: $("title").value.trim(), artist: $("artist").value.trim(), name: $("name").value.trim(), note: $("note").value.trim() });
+    $("f").reset(); $("msg").textContent = "ส่งคำขอเพลงแล้ว"; show();
+  } catch (err) { $("msg").textContent = "ส่งไม่สำเร็จ: " + err.message; }
+};
+watch(show);
+})();
+(() => {
+const NOTES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT = { Db:"C#", Eb:"D#", Gb:"F#", Ab:"G#", Bb:"A#" };
+const CHORD = /^[A-G][#b]?(m|maj|min|dim|aug|sus|add|M)?\d*((sus|add|b|#)\d+)*(\/[A-G][#b]?)?$/;
+let cur = null, key = 0, raw = "", timer = null;
+const shift = n => NOTES[(NOTES.indexOf(FLAT[n] || n) + key + 120) % 12] || n;
+const transpose = text => text.split("\n").map(line => {
+  const words = line.trim().split(/\s+/).filter(w => w !== "|");
+  return words.every(w => CHORD.test(w)) ? line.replace(/[A-G][#b]?/g, shift) : line;
+}).join("\n");
+const draw = () => $("sheet").textContent = raw ? transpose(raw) : "ยังไม่มีคอร์ดในคลัง กด แก้ไข เพื่อเพิ่ม";
+const norm = r => (r.title + " - " + (r.artist || "")).toLowerCase().trim();
+async function open_(r) {
+  cur = r; key = 0;
+  raw = (await store.songs()).find(s => s.title === norm(r))?.sheet || "";
+  $("sheetBox").hidden = false; $("editor").hidden = true;
+  $("now").textContent = r.title;
+  $("find").href = "https://www.google.com/search?q=" + encodeURIComponent(`คอร์ด เนื้อเพลง ${r.title} ${r.artist || ""}`);
+  draw(); scrollTo(0, 0);
+}
+async function show() {
+  const rows = (await store.list()).filter(r => r.status === "waiting" || r.status === "playing");
+  $("qlist").replaceChildren(...(rows.length ? rows.map(r => {
+    const li = el("li", r.title + (r.artist ? " / " + r.artist : ""));
+    li.append(el("small", `โต๊ะ ${r.table_no} ${r.name || ""} ${r.note || ""} (${STATUS[r.status]})`));
+    li.append(el("button", "ดูคอร์ด", { onclick: () => open_(r) }));
+    for (const [s, label] of [["playing","เล่น"],["done","เล่นจบ"],["skipped","ข้าม"]])
+      li.append(el("button", label, { onclick: async () => { await store.setStatus(r.id, s); show(); } }));
+    return li;
+  }) : [el("li", "ยังไม่มีคำขอเพลง")]));
+}
+$("up").onclick = () => { key++; draw(); };
+$("down").onclick = () => { key--; draw(); };
+$("edit").onclick = () => { $("editor").hidden = false; $("text").value = raw; };
+$("save").onclick = async () => {
+  try { raw = $("text").value; await store.saveSong(norm(cur), raw); key = 0; $("editor").hidden = true; draw(); }
+  catch (e) { alert("บันทึกไม่สำเร็จ: " + e.message); }
+};
+$("scroll").onclick = () => {
+  if (timer) { clearInterval(timer); timer = null; }
+  else timer = setInterval(() => $("sheet").scrollTop += 1, 80);
+};
+$("mk").onclick = () => {
+  const url = new URL("index.html?t=" + encodeURIComponent($("tno").value), location.href).href;
+  $("qr").replaceChildren(); new QRCode($("qr"), url); $("link").textContent = url;
+};
+function start() { $("login").hidden = true; $("app").hidden = false; watch(show); }
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("pass").value });
+  if (error) $("err").textContent = error.message; else start();
+};
+if (demo) start();
+else db.auth.getSession().then(({ data }) => data.session ? start() : $("login").hidden = false);
+})();
+const tab = () => { const s = location.hash === "#staff"; $("staff").hidden = !s; $("customer").hidden = s; $(s ? "navS" : "navC").setAttribute("aria-current","page"); $(s ? "navC" : "navS").removeAttribute("aria-current"); };
+addEventListener("hashchange", tab); tab();
+</script></body></html>
+```
